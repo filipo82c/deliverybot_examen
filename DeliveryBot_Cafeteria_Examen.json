@@ -1,0 +1,2172 @@
+{
+  "name": "DeliveryBot Cafeteria",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "54cc8c58-7d92-4496-b57f-4e8207926157",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -2112,
+        1120
+      ],
+      "webhookId": "a1b2c3d4e5f678900abcdef1234567890",
+      "credentials": {
+        "telegramApi": {
+          "id": "GYftXder2fyBcZ5p",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json;\n\nlet chatId, text, callbackData, callbackQueryId, firstName;\n\nif (body.callback_query) {\n  chatId = body.callback_query.from.id.toString();\n  text = body.callback_query.data;\n  callbackData = body.callback_query.data;\n  callbackQueryId = body.callback_query.id;\n  firstName = body.callback_query.from.first_name || 'Usuario';\n} else if (body.message) {\n  chatId = body.message.from.id.toString();\n  text = body.message.text || '';\n  callbackData = null;\n  callbackQueryId = null;\n  firstName = body.message.from.first_name || 'Usuario';\n} else {\n  chatId = 'unknown';\n  text = '';\n  callbackData = null;\n  callbackQueryId = null;\n  firstName = 'Usuario';\n}\n\nreturn [{\n  json: {\n    chatId,\n    text: text.trim(),\n    callbackData,\n    callbackQueryId,\n    firstName,\n    isCallback: !!callbackData\n  }\n}];"
+      },
+      "id": "2d29e8fa-db56-43fc-b051-a57cb6b12265",
+      "name": "Extraer Datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1888,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "sessions",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "telegram_id",
+              "lookupValue": "={{ $json.chatId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "00b5aa9b-0f50-4f18-9865-dd8b856b944c",
+      "name": "Leer Sesion",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1664,
+        1120
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "S6ARnRmWy4VkG8vB",
+          "name": "Google Sheets account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('Extraer Datos').first().json;\nconst sessionRows = $input.all();\n\nlet session = null;\nif (sessionRows.length > 0 && sessionRows[0].json.telegram_id) {\n  const row = sessionRows[0].json;\n  let carrito = [];\n  try {\n    carrito = JSON.parse(row.carrito_temporal || '[]');\n  } catch(e) { carrito = []; }\n  session = {\n    telegram_id: row.telegram_id,\n    pantalla_actual: row.pantalla_actual || 'inicio',\n    carrito_temporal: carrito,\n    ultimo_cambio: row.ultimo_cambio\n  };\n}\n\nconst text = input.text.toLowerCase();\nlet accion = 'desconocido';\n\nif (text === '/start' || text === 'inicio' || text === 'menu' || text === '/menu') {\n  accion = 'menu_principal';\n} else if (text === '1' || text === 'bebidas') {\n  accion = 'ver_categoria_bebidas';\n} else if (text === '2' || text === 'almuerzos') {\n  accion = 'ver_categoria_almuerzos';\n} else if (text === '3' || text === 'snacks') {\n  accion = 'ver_categoria_snacks';\n} else if (input.callbackData && input.callbackData.startsWith('cat_')) {\n  accion = 'ver_categoria_' + input.callbackData.replace('cat_', '');\n} else if (input.callbackData && input.callbackData.startsWith('prod_')) {\n  accion = 'agregar_producto';\n} else if (input.callbackData === 'ver_carrito' || text === 'carrito' || text === 'ver carrito') {\n  accion = 'ver_carrito';\n} else if (input.callbackData === 'confirmar_pedido' || text === 'confirmar') {\n  accion = 'confirmar_pedido';\n} else if (input.callbackData === 'cancelar_pedido' || text === 'cancelar') {\n  accion = 'cancelar_pedido';\n} else if (input.callbackData === 'vaciar_carrito') {\n  accion = 'vaciar_carrito';\n} else if (text === 'mis pedidos' || text === '/mispedidos' || input.callbackData === 'mis_pedidos') {\n  accion = 'mis_pedidos';\n} else if (input.callbackData && input.callbackData.startsWith('estado_')) {\n  accion = 'ver_estado';\n}\n\nreturn [{\n  json: {\n    ...input,\n    session: session,\n    sessionExiste: session !== null,\n    accion\n  }\n}];"
+      },
+      "id": "f579765f-41ef-42ad-b547-54880eb849aa",
+      "name": "Procesar Sesion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1456,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "menu_principal",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "59604d0f-7eb3-4402-a647-d6badfeedbd2"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "menu_principal"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "agregar_producto",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "b2033511-61ba-451b-b2e5-2e7dd7657756"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "agregar_producto"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ver_carrito",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "33dd1560-d07a-4eb7-876f-e5ccc9ef94f0"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ver_carrito"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "confirmar_pedido",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "81210531-59bc-4fe4-b6f0-909ef4c07246"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "confirmar_pedido"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "cancelar_pedido",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "02c2e174-7115-47ae-938d-b0c655619b93"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cancelar_pedido"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "mis_pedidos",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "82707350-a9d5-4bb5-b153-5df897616905"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "mis_pedidos"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "vaciar_carrito",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "bdaf72b4-9790-4ad0-86ac-68942069057b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "vaciar_carrito"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "60d7dade-c5d1-40d4-aa57-550235425036",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ver_categoria",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ver_categoria"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ver_puntos",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ver_puntos"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "3ee96d4c-d5d6-47de-b7bc-1ed014d3978f",
+      "name": "Router de Acciones",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -1296,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nreturn [{\n  json: {\n    chatId: input.chatId,\n    texto: `🍽️ *Bienvenido a DeliveryBot Cafetería* 🍽️\\n\\n¡Hola ${input.firstName}! ¿Qué deseas hoy?\\n\\n📋 Elige una categoría:`,\n    reply_markup: JSON.stringify({\n      inline_keyboard: [\n        [{ text: '☕ Bebidas', callback_data: 'cat_bebidas' }, { text: '🍱 Almuerzos', callback_data: 'cat_almuerzos' }],\n        [{ text: '🥪 Snacks', callback_data: 'cat_snacks' }],\n        [{ text: '🛒 Ver Carrito', callback_data: 'ver_carrito' }, { text: '📦 Mis Pedidos', callback_data: 'mis_pedidos' }],\n        [{ text: '⭐ Ver mis Puntos', callback_data: 'ver_puntos' }]\n      ]\n    }),\n    callbackQueryId: input.callbackQueryId\n  }\n}];"
+      },
+      "id": "bd161624-b19b-4eb0-9ab6-fc3df21d449d",
+      "name": "Preparar Menu Principal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "menu",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "6b27ac52-c9b0-4972-b646-934f68bf0851",
+      "name": "Leer Menu",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -880,
+        1824
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "S6ARnRmWy4VkG8vB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $('Router de Acciones').item.json;\nconst allItems = $input.all();\n\nconst accion = inputData.accion;\nlet categoria = '';\n\nif (inputData.callbackData && inputData.callbackData.startsWith('cat_')) {\n  categoria = inputData.callbackData.replace('cat_', '').toLowerCase();\n} else if (accion.startsWith('ver_categoria_')) {\n  categoria = accion.replace('ver_categoria_', '').toLowerCase();\n}\n\nconst categoriaMap = {\n  'bebidas': 'Bebidas',\n  'almuerzos': 'Almuerzos',\n  'snacks': 'Snacks'\n};\n\nconst categoriaNombre = categoriaMap[categoria] || categoria;\nconst productos = allItems.map(i => i.json).filter(p => p.categoria && p.categoria.toLowerCase() === categoria);\n\nlet texto = `📋 *${categoriaNombre}*\\n\\n`;\nlet inline_keyboard = [];\n\nif (productos.length === 0) {\n  texto += 'No hay productos disponibles.';\n} else {\n  productos.forEach(p => {\n    texto += `• *${p.nombre}* - $${parseInt(p.precio).toLocaleString('es-CO')}\\n  ${p.descripcion}\\n\\n`;\n  });\n\n  const botones = productos.map(p => ({\n    text: `➕ ${p.nombre}`,\n    callback_data: `prod_${p.id_producto}_${p.precio}_${p.nombre}`\n  }));\n\n  for (let i = 0; i < botones.length; i += 2) {\n    inline_keyboard.push(botones.slice(i, i + 2));\n  }\n}\n\ninline_keyboard.push([{ text: '🛒 Ver Carrito', callback_data: 'ver_carrito' }]);\ninline_keyboard.push([{ text: '🔙 Volver al Menú', callback_data: 'menu_principal' }]);\n\nreturn [{\n  json: {\n    chatId: inputData.chatId,\n    texto,\n    reply_markup: JSON.stringify({ inline_keyboard }),\n    callbackQueryId: inputData.callbackQueryId\n  }\n}];"
+      },
+      "id": "e8a5e987-2306-43b1-ace2-b488a51e55fc",
+      "name": "Mostrar Categoria",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -656,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst callbackData = input.callbackData;\n\n// prod_ID_PRECIO_NOMBRE\nconst parts = callbackData.replace('prod_', '').split('_');\nconst id_producto = parts[0];\nconst precio = parseFloat(parts[1]);\nconst nombre = decodeURIComponent(parts.slice(2).join('_'));\n\nlet carrito = input.session ? input.session.carrito_temporal : [];\nif (!Array.isArray(carrito)) carrito = [];\n\nconst existente = carrito.find(item => item.id_producto === id_producto);\nif (existente) {\n  existente.cantidad += 1;\n  existente.subtotal = existente.cantidad * existente.precio;\n} else {\n  carrito.push({\n    id_producto,\n    nombre,\n    precio,\n    cantidad: 1,\n    subtotal: precio\n  });\n}\n\nconst total = carrito.reduce((sum, item) => sum + item.subtotal, 0);\n\nreturn [{\n  json: {\n    chatId: input.chatId,\n    firstName: input.firstName,\n    carrito,\n    total,\n    nombre_producto: nombre,\n    sessionExiste: input.sessionExiste,\n    callbackQueryId: input.callbackQueryId\n  }\n}];"
+      },
+      "id": "70532a88-6783-44fd-b7fd-288ebff55160",
+      "name": "Agregar al Carrito",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -912,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "sessions",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telegram_id": "={{ $json.chatId }}",
+            "pantalla_actual": "categoria",
+            "carrito_temporal": "={{ JSON.stringify($json.carrito) }}",
+            "ultimo_cambio": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "telegram_id"
+          ],
+          "schema": [
+            {
+              "id": "telegram_id",
+              "displayName": "telegram_id",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "pantalla_actual",
+              "displayName": "pantalla_actual",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "carrito_temporal",
+              "displayName": "carrito_temporal",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ultimo_cambio",
+              "displayName": "ultimo_cambio",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "66596910-31c0-4061-9552-0f1081034c91",
+      "name": "Guardar Sesion Carrito",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -688,
+        864
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "S6ARnRmWy4VkG8vB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('Agregar al Carrito').first().json;\nconst carrito = input.carrito;\nconst total = input.total;\n\nlet texto = `✅ *${input.nombre_producto}* agregado al carrito\\n\\n🛒 *Tu carrito:*\\n`;\ncarrito.forEach(item => {\n  texto += `• ${item.nombre} x${item.cantidad} = $${item.subtotal.toLocaleString('es-CO')}\\n`;\n});\ntexto += `\\n💰 *Total: $${total.toLocaleString('es-CO')}*`;\n\nreturn [{\n  json: {\n    chatId: input.chatId,\n    texto,\n    reply_markup: JSON.stringify({\n      inline_keyboard: [\n        [{ text: '✅ Confirmar Pedido', callback_data: 'confirmar_pedido' }],\n        [{ text: '🛒 Ver Carrito', callback_data: 'ver_carrito' }],\n        [{ text: '🔙 Seguir Comprando', callback_data: 'menu_principal' }]\n      ]\n    }),\n    callbackQueryId: input.callbackQueryId\n  }\n}];"
+      },
+      "id": "6d25153d-6d65-4edd-9633-ffde7f7f89a4",
+      "name": "Confirmar Agregado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst session = input.session;\n\nlet carrito = [];\nif (session && session.carrito_temporal) {\n  carrito = Array.isArray(session.carrito_temporal) ? session.carrito_temporal : [];\n}\n\nlet texto = '';\nlet inline_keyboard = [];\n\nif (carrito.length === 0) {\n  texto = '🛒 Tu carrito está vacío.\\n\\nAgrega productos desde el menú.';\n  inline_keyboard = [[{ text: '🍽️ Ver Menú', callback_data: 'menu_principal' }]];\n} else {\n  const total = carrito.reduce((sum, item) => sum + item.subtotal, 0);\n  texto = '🛒 *Tu Carrito:*\\n\\n';\n  carrito.forEach(item => {\n    texto += `• *${item.nombre}* x${item.cantidad} = $${item.subtotal.toLocaleString('es-CO')}\\n`;\n  });\n  texto += `\\n💰 *Total: $${total.toLocaleString('es-CO')}*`;\n  \n  inline_keyboard = [\n    [{ text: '✅ Confirmar Pedido', callback_data: 'confirmar_pedido' }],\n    [{ text: '🗑️ Vaciar Carrito', callback_data: 'vaciar_carrito' }],\n    [{ text: '🔙 Seguir Comprando', callback_data: 'menu_principal' }]\n  ];\n}\n\nreturn [{\n  json: {\n    chatId: input.chatId,\n    texto,\n    reply_markup: JSON.stringify({ inline_keyboard }),\n    callbackQueryId: input.callbackQueryId\n  }\n}];"
+      },
+      "id": "8dde5efd-c3e5-4c75-ad95-3b8233ec357a",
+      "name": "Preparar Ver Carrito",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -848,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst session = input.session;\n\nlet carrito = [];\nif (session && session.carrito_temporal) {\n  carrito = Array.isArray(session.carrito_temporal) ? session.carrito_temporal : [];\n}\n\nif (carrito.length === 0) {\n  return [{\n    json: {\n      chatId: input.chatId,\n      texto: '❌ Tu carrito está vacío. No hay nada que confirmar.',\n      keyboard: [[{ text: '🍽️ Ver Menú', callback_data: 'menu_principal' }]],\n      callbackQueryId: input.callbackQueryId,\n      puedeConfirmar: false\n    }\n  }];\n}\n\nconst total = carrito.reduce((sum, item) => sum + item.subtotal, 0);\nconst id_pedido = 'PED-' + Date.now();\nconst detalles = carrito.map(i => `${i.nombre} x${i.cantidad}`).join(', ');\nconst now = new Date();\nconst fecha = now.toLocaleDateString('es-CO');\nconst hora = now.toLocaleTimeString('es-CO');\n\nreturn [{\n  json: {\n    chatId: input.chatId,\n    firstName: input.firstName,\n    carrito,\n    total,\n    id_pedido,\n    detalles,\n    fecha,\n    hora,\n    callbackQueryId: input.callbackQueryId,\n    puedeConfirmar: true\n  }\n}];"
+      },
+      "id": "6f7cb62d-6cb2-4498-99f9-cf26ac0160f8",
+      "name": "Preparar Pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "pedidos",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id_pedido": "={{ $json.id_pedido }}",
+            "id_usuario": "={{ $json.chatId }}",
+            "detalles_pedido": "={{ $json.detalles }}",
+            "total_pago": "={{ $json.total }}",
+            "estado": "Recibido",
+            "fecha": "={{ $json.fecha }}",
+            "hora": "={{ $json.hora }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "id_pedido",
+              "displayName": "id_pedido",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "id_usuario",
+              "displayName": "id_usuario",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "detalles_pedido",
+              "displayName": "detalles_pedido",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "total_pago",
+              "displayName": "total_pago",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fecha",
+              "displayName": "fecha",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "hora",
+              "displayName": "hora",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6fbe22d2-efa9-4187-9f0c-e5e679d1897e",
+      "name": "Guardar Pedido",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -368,
+        1056
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "S6ARnRmWy4VkG8vB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "sessions",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telegram_id": "={{ $('Preparar Pedido').first().json.chatId }}",
+            "pantalla_actual": "inicio",
+            "carrito_temporal": "[]",
+            "ultimo_cambio": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "telegram_id"
+          ],
+          "schema": [
+            {
+              "id": "telegram_id",
+              "displayName": "telegram_id",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "pantalla_actual",
+              "displayName": "pantalla_actual",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "carrito_temporal",
+              "displayName": "carrito_temporal",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ultimo_cambio",
+              "displayName": "ultimo_cambio",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "12db75b2-170b-4a02-89f1-fb9a2b47d387",
+      "name": "Limpiar Sesion",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -144,
+        1056
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "S6ARnRmWy4VkG8vB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const pedido = $('Preparar Pedido').first().json;\n\nconst texto = `🎉 *¡Pedido Confirmado!*\\n\\n📋 *ID:* ${pedido.id_pedido}\\n🛒 *Detalle:* ${pedido.detalles}\\n💰 *Total:* $${pedido.total.toLocaleString('es-CO')}\\n📅 *Fecha:* ${pedido.fecha} ${pedido.hora}\\n\\n🔄 *Estado: Recibido*\\n\\n¡Tu pedido está siendo preparado! Te notificaremos cuando esté listo. 🍽️`;\n\nconst keyboard = [\n  [{ text: '📦 Mis Pedidos', callback_data: 'mis_pedidos' }],\n  [{ text: '🏠 Ir al Menú', callback_data: 'menu_principal' }]\n];\n\nreturn [{\n  json: {\n    chatId: pedido.chatId,\n    texto,\n    keyboard,\n    callbackQueryId: pedido.callbackQueryId\n  }\n}];"
+      },
+      "id": "c42740db-271c-497a-8f88-8e739aba2c32",
+      "name": "Mensaje Confirmacion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        1056
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nconst texto = '🗑️ Tu carrito ha sido vaciado.\\n\\n¿Deseas pedir algo más?';\nconst keyboard = [\n  [{ text: '🍽️ Ver Menú', callback_data: 'menu_principal' }]\n];\n\nreturn [{\n  json: {\n    chatId: input.chatId,\n    texto,\n    keyboard,\n    callbackQueryId: input.callbackQueryId\n  }\n}];"
+      },
+      "id": "9585b0bb-5b48-47e1-bdc6-038beb76430f",
+      "name": "Preparar Vaciar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        1664
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "sessions",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telegram_id": "={{ $json.chatId }}",
+            "pantalla_actual": "inicio",
+            "carrito_temporal": "[]",
+            "ultimo_cambio": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "telegram_id"
+          ],
+          "schema": [
+            {
+              "id": "telegram_id",
+              "displayName": "telegram_id",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "pantalla_actual",
+              "displayName": "pantalla_actual",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "carrito_temporal",
+              "displayName": "carrito_temporal",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ultimo_cambio",
+              "displayName": "ultimo_cambio",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10683860-1dfb-4a60-b49b-46e006b28aa3",
+      "name": "Vaciar Carrito Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -656,
+        1664
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "S6ARnRmWy4VkG8vB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "pedidos",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "id_usuario",
+              "lookupValue": "={{ $('Router de Acciones').item.json.chatId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6d85623d-8f53-4f02-ab4e-3320e0e6d79d",
+      "name": "Leer Mis Pedidos",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -880,
+        1504
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "S6ARnRmWy4VkG8vB",
+          "name": "Google Sheets account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $('Router de Acciones').item.json;\nconst pedidos = $input.all();\n\nlet texto = '📦 *Mis Pedidos:*\\n\\n';\n\nconst pedidosValidos = pedidos.filter(p => p.json && p.json.id_pedido);\n\nif (pedidosValidos.length === 0) {\n  texto = '📦 No tienes pedidos registrados aún.\\n\\nHaz tu primer pedido desde el menú.';\n} else {\n  const ultimos = pedidosValidos.slice(-5).reverse();\n  ultimos.forEach(p => {\n    const ped = p.json;\n    const emoji = ped.estado === 'Entregado' ? '✅' : ped.estado === 'En camino' ? '🚀' : ped.estado === 'Preparación' ? '👨‍🍳' : '🔄';\n    texto += `${emoji} *${ped.id_pedido}*\\n📋 ${ped.detalles_pedido}\\n💰 $${parseInt(ped.total_pago).toLocaleString('es-CO')} | 📅 ${ped.fecha}\\n🏷️ Estado: *${ped.estado}*\\n\\n`;\n  });\n}\n\nconst keyboard = [\n  [{ text: '🏠 Ir al Menú', callback_data: 'menu_principal' }]\n];\n\nreturn [{\n  json: {\n    chatId: inputData.chatId,\n    texto,\n    keyboard,\n    callbackQueryId: inputData.callbackQueryId\n  }\n}];"
+      },
+      "id": "eb7b6b06-8363-4a18-9b74-3630de2a7e44",
+      "name": "Preparar Mis Pedidos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -656,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nreturn [{\n  json: {\n    chatId: input.chatId,\n    texto: '❌ *Pedido cancelado.*\\n\\nTu carrito ha sido vaciado.',\n    keyboard: [[{ text: '🏠 Ir al Menú', callback_data: 'menu_principal' }]],\n    callbackQueryId: input.callbackQueryId\n  }\n}];"
+      },
+      "id": "0a556d2f-a5de-4313-a76e-f40be9ed9258",
+      "name": "Preparar Cancelar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -864,
+        1344
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "sessions",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telegram_id": "={{ $json.chatId }}",
+            "pantalla_actual": "inicio",
+            "carrito_temporal": "[]",
+            "ultimo_cambio": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "telegram_id"
+          ],
+          "schema": [
+            {
+              "id": "telegram_id",
+              "displayName": "telegram_id",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "pantalla_actual",
+              "displayName": "pantalla_actual",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "carrito_temporal",
+              "displayName": "carrito_temporal",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ultimo_cambio",
+              "displayName": "ultimo_cambio",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9048fb65-0106-4c84-8288-ab23cdaa4950",
+      "name": "Cancelar Limpiar Sesion",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -640,
+        1344
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "S6ARnRmWy4VkG8vB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "=={{ $json.reply_markup }}",
+                    "additionalFields": {}
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "eb4193d9-9b9d-4fc8-9c06-0dcc8eda72b4",
+      "name": "Enviar Menu Principal",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        -224
+      ],
+      "webhookId": "2e8458ce-3eac-4563-9c81-25d5f39d114a",
+      "credentials": {
+        "telegramApi": {
+          "id": "NBUg4LaPoJHE8ZbE",
+          "name": "Telegram account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "c1cb89ac-53b5-4c50-a73f-951f4eb5f1d4",
+      "name": "Enviar Categoria",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -176,
+        128
+      ],
+      "webhookId": "b1b58236-f9fe-4500-8fc7-c6316847a957",
+      "credentials": {
+        "telegramApi": {
+          "id": "NBUg4LaPoJHE8ZbE",
+          "name": "Telegram account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "1335385f-2269-4574-8d90-5bd6f5452d7d",
+      "name": "Enviar Carrito",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -368,
+        80
+      ],
+      "webhookId": "354ac389-8c43-4c10-9a92-e0beef359ce3",
+      "credentials": {
+        "telegramApi": {
+          "id": "NBUg4LaPoJHE8ZbE",
+          "name": "Telegram account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "c39b954e-a70a-44a9-ac2c-0c08f47a5bf3",
+      "name": "Enviar Confirmacion",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -336,
+        -336
+      ],
+      "webhookId": "7326fc00-b4cd-446a-a366-592b54eb695e",
+      "credentials": {
+        "telegramApi": {
+          "id": "NBUg4LaPoJHE8ZbE",
+          "name": "Telegram account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "af1bf9ba-7f09-4132-b611-155441e2398e",
+      "name": "Enviar Mis Pedidos",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -176,
+        -192
+      ],
+      "webhookId": "3fe5870f-7ea7-4ceb-9b08-03e9a2c2a8cd",
+      "credentials": {
+        "telegramApi": {
+          "id": "NBUg4LaPoJHE8ZbE",
+          "name": "Telegram account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "38a8b037-cfc5-4be4-b6ce-986afb111db6",
+      "name": "Enviar Cancelar",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -160,
+        -352
+      ],
+      "webhookId": "c279e78d-0a79-406d-a0be-65592ee97f26",
+      "credentials": {
+        "telegramApi": {
+          "id": "NBUg4LaPoJHE8ZbE",
+          "name": "Telegram account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "15294a96-9a40-4244-809f-fe135eb9dae1",
+      "name": "Enviar Confirmado Agregado",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -368,
+        -144
+      ],
+      "webhookId": "ae1cdd34-73d9-4bf0-9c8b-80d29635e45d",
+      "credentials": {
+        "telegramApi": {
+          "id": "NBUg4LaPoJHE8ZbE",
+          "name": "Telegram account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "6b1e0945-2c91-46a5-9853-42b474f735c6",
+      "name": "Enviar Vaciado",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -176,
+        -32
+      ],
+      "webhookId": "49022686-3434-425c-a651-1c8e99f23295",
+      "credentials": {
+        "telegramApi": {
+          "id": "NBUg4LaPoJHE8ZbE",
+          "name": "Telegram account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -752,
+        704
+      ],
+      "id": "922137e5-21d9-44e7-b166-64e8cbd33d79",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -256,
+        848
+      ],
+      "id": "75416c3b-1464-4e95-b325-b87af3f4e1ca",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -592,
+        1024
+      ],
+      "id": "2f6e6915-e320-4b2e-8e3f-fd822148fd9b",
+      "name": "HTTP Request2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        272,
+        1056
+      ],
+      "id": "4458c939-6c50-4d11-8cff-997062e7a70a",
+      "name": "HTTP Request3"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -416,
+        1360
+      ],
+      "id": "87e5d291-2fd5-4675-85a8-1e3476bc1239",
+      "name": "HTTP Request4"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -416,
+        1520
+      ],
+      "id": "42594198-1c8e-4828-96dd-60d017c01c14",
+      "name": "HTTP Request5"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -432,
+        1680
+      ],
+      "id": "3612bab3-d9fe-43a4-96cc-6209f6bee33a",
+      "name": "HTTP Request6"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -432,
+        1856
+      ],
+      "id": "571c4d81-4706-4485-93d5-07817660ba38",
+      "name": "HTTP Request7"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "aa7045c8-e3d3-454d-b51a-72275ae6004a",
+              "leftValue": "={{ $now.hour }}",
+              "rightValue": 8,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "2f22eae1-80e5-44b6-9f51-b9adebebac7c",
+              "leftValue": "={{ $now.hour }}",
+              "rightValue": 17,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -592,
+        1216
+      ],
+      "id": "b2926022-c650-4591-95e7-3bb3ac7c9243",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "🌙 Cafetería Cerrada. Nuestro horario es de Lunes a Viernes, 8am a 5pm. ¡Te esperamos mañana!"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -288,
+        1232
+      ],
+      "id": "3e5643f8-ba88-4c8f-9f16-7771f4780a93",
+      "name": "HTTP Request8"
+    },
+    {
+      "parameters": {
+        "jsCode": "const pedido = $('Preparar Pedido').first().json;\nconst total = pedido.total || 0;\nconst puntosNuevos = Math.floor(total / 5);\n\nreturn [{\n  json: {\n    chatId: pedido.chatId,\n    firstName: pedido.firstName,\n    id_pedido: pedido.id_pedido,\n    detalles: pedido.detalles,\n    total: pedido.total,\n    fecha: pedido.fecha,\n    hora: pedido.hora,\n    callbackQueryId: pedido.callbackQueryId,\n    puntosNuevos\n  }\n}];"
+      },
+      "id": "aaaa0001-0001-0001-0001-000000000001",
+      "name": "Calcular Puntos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -144,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "USUARIOS",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telegram_id",
+              "condition": "is",
+              "keyValue": "={{ $json.chatId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aaaa0002-0002-0002-0002-000000000002",
+      "name": "Leer Usuario Puntos",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        80,
+        880
+      ],
+      "credentials": {
+        "id": "S6ARnRmWy4VkG8vB",
+        "name": "Google Sheets account 2"
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "USUARIOS",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telegram_id": "={{ $('Calcular Puntos').first().json.chatId }}",
+            "puntos": "={{ (Number($json.puntos) || 0) + $('Calcular Puntos').first().json.puntosNuevos }}"
+          },
+          "matchingColumns": [
+            "telegram_id"
+          ],
+          "schema": [
+            {
+              "id": "telegram_id",
+              "displayName": "telegram_id",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "puntos",
+              "displayName": "puntos",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aaaa0003-0003-0003-0003-000000000003",
+      "name": "Actualizar Puntos Usuario",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        304,
+        880
+      ],
+      "credentials": {
+        "id": "S6ARnRmWy4VkG8vB",
+        "name": "Google Sheets account 2"
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1AIPtXKqxDAu17amefpEKl_nvsVaVqglyLjH7imke3uY",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "USUARIOS",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telegram_id",
+              "condition": "is",
+              "keyValue": "={{ $json.chatId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aaaa0004-0004-0004-0004-000000000004",
+      "name": "Leer Puntos Usuario",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -960,
+        1600
+      ],
+      "credentials": {
+        "id": "S6ARnRmWy4VkG8vB",
+        "name": "Google Sheets account 2"
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst sesionInput = $('Procesar Sesion').first().json;\n\nconst puntos = Number(input.puntos) || 0;\nconst nombre = input.nombre || sesionInput.firstName || 'Usuario';\n\nreturn [{\n  json: {\n    chatId: sesionInput.chatId,\n    texto: `⭐ *Mis Puntos*\\n\\nHola ${nombre}, actualmente tienes *${puntos} puntos* acumulados.\\n¡Sigue comprando para canjear premios! 🎁`,\n    reply_markup: JSON.stringify({\n      inline_keyboard: [\n        [{ text: '🏠 Ir al Menú', callback_data: 'menu_principal' }]\n      ]\n    }),\n    callbackQueryId: sesionInput.callbackQueryId\n  }\n}];"
+      },
+      "id": "aaaa0005-0005-0005-0005-000000000005",
+      "name": "Preparar Mensaje Puntos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot8742803838:AAGhwjMh2JCC-fsXGgOmkW1-RbkJAL8zo1I/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            },
+            {
+              "name": "parse_mode",
+              "value": "Markdown"
+            },
+            {
+              "name": "reply_markup",
+              "value": "={{ $json.reply_markup }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aaaa0006-0006-0006-0006-000000000006",
+      "name": "HTTP Enviar Puntos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -480,
+        1600
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extraer Datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer Datos": {
+      "main": [
+        [
+          {
+            "node": "Leer Sesion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Sesion": {
+      "main": [
+        [
+          {
+            "node": "Procesar Sesion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar Sesion": {
+      "main": [
+        [
+          {
+            "node": "Router de Acciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Menu Principal": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Menu": {
+      "main": [
+        [
+          {
+            "node": "Mostrar Categoria",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mostrar Categoria": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agregar al Carrito": {
+      "main": [
+        [
+          {
+            "node": "Guardar Sesion Carrito",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Sesion Carrito": {
+      "main": [
+        [
+          {
+            "node": "Confirmar Agregado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirmar Agregado": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Ver Carrito": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Pedido": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Pedido": {
+      "main": [
+        [
+          {
+            "node": "Calcular Puntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpiar Sesion": {
+      "main": [
+        [
+          {
+            "node": "Mensaje Confirmacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensaje Confirmacion": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Vaciar": {
+      "main": [
+        [
+          {
+            "node": "Vaciar Carrito Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vaciar Carrito Sheets": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Mis Pedidos": {
+      "main": [
+        [
+          {
+            "node": "Preparar Mis Pedidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Mis Pedidos": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Cancelar": {
+      "main": [
+        [
+          {
+            "node": "Cancelar Limpiar Sesion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancelar Limpiar Sesion": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Router de Acciones": {
+      "main": [
+        [
+          {
+            "node": "Preparar Menu Principal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agregar al Carrito",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Ver Carrito",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Pedido",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Cancelar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leer Mis Pedidos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Vaciar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leer Menu",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Menu Principal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leer Puntos Usuario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Guardar Pedido",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular Puntos": {
+      "main": [
+        [
+          {
+            "node": "Leer Usuario Puntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Usuario Puntos": {
+      "main": [
+        [
+          {
+            "node": "Actualizar Puntos Usuario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Puntos Usuario": {
+      "main": [
+        [
+          {
+            "node": "Limpiar Sesion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Puntos Usuario": {
+      "main": [
+        [
+          {
+            "node": "Preparar Mensaje Puntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Mensaje Puntos": {
+      "main": [
+        [
+          {
+            "node": "HTTP Enviar Puntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "16019643-52b7-4240-9508-d195adcafd29",
+  "meta": {
+    "instanceId": "df1659228ce59bf2121c003cc43d15e719c049dea6e5d134e0d16b14ad03ed53"
+  },
+  "id": "fSL63XCL3RisqjVS",
+  "tags": []
+}
